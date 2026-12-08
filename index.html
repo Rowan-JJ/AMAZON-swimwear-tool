@@ -296,7 +296,22 @@ async function readXlsx(buffer){
  const book=await xml('xl/workbook.xml'), rels=await xml('xl/_rels/workbook.xml.rels');if(!book||!rels)throw Error('不是有效的XLSX文件');
  const sheet=book.getElementsByTagName('sheet')[0];if(!sheet)throw Error('工作簿没有工作表');const rid=sheet.getAttribute('r:id');const rel=[...rels.getElementsByTagName('Relationship')].find(r=>r.getAttribute('Id')===rid);if(!rel)throw Error('找不到工作表');let path=rel.getAttribute('Target');path=path.startsWith('/')?path.slice(1):'xl/'+path;const doc=await xml(path);if(!doc)throw Error('找不到工作表数据');
  const rows=[...doc.getElementsByTagName('row')].map(row=>{let out=[];for(const c of row.getElementsByTagName('c')){const letters=c.getAttribute('r')?.match(/[A-Z]+/)[0];let n=0;for(const ch of letters||'A')n=n*26+ch.charCodeAt(0)-64;const v=c.getElementsByTagName('v')[0]?.textContent;const type=c.getAttribute('t');let value=type==='s'?strings[Number(v)]:type==='inlineStr'?[...c.getElementsByTagName('t')].map(t=>t.textContent).join(''):v===undefined?null:type==='b'?v==='1':type==='str'||type==='e'?v:Number(v);out[n-1]=value;}return out});
- const head=rows.findIndex(r=>r.some(v=>v!==null&&v!==undefined&&v!==''));if(head<0)throw Error('文件为空');const headers=Array.from(rows[head]).map(v=>String(v??'').trim());if(new Set(headers.filter(Boolean)).size!==headers.filter(Boolean).length)throw Error('存在重复表头，请检查导出文件');const data=rows.slice(head+1).filter(r=>r.some(v=>v!==null&&v!==undefined&&v!=='')).map(r=>Object.fromEntries(headers.map((h,i)=>[h,r[i]??null]).filter(([h])=>h)));return {headers,rows:data};
+ const head=rows.findIndex(row=>row.some(value=>value!=null&&value!==''))
+ if(head<0)throw Error('文件为空')
+ // Keep repeated descriptive columns distinct without shifting metric positions.
+ const used=new Set()
+ const headers=Array.from(rows[head],value=>{
+  const original=String(value??'').trim()
+  if(!original)return ''
+  let name=original,number=2
+  while(used.has(name))name=original+' ['+(number++)+']'
+  used.add(name)
+  return name
+ })
+ const data=rows.slice(head+1)
+  .filter(row=>row.some(value=>value!=null&&value!==''))
+  .map(row=>Object.fromEntries(headers.map((name,i)=>[name,row[i]??null]).filter(([name])=>name)))
+ return {headers,rows:data}
 }
 
 
@@ -922,7 +937,7 @@ function dateString(value){
  throw Error('无法识别日期，请检查报告的日期列。')
 }
 const reportHeaders={
- term:['客户搜索词','买家搜索词','顾客搜索词','搜索词','customersearchterm','searchterm'],
+ term:['客户搜索词','用户搜索词','买家搜索词','顾客搜索词','搜索词','customersearchterm','searchterm'],
  impressions:['展示量','展示次数','曝光量','曝光','impressions'],
  clicks:['点击次数','点击量','点击','clicks'],
  spend:['花费','广告花费','支出','spend','cost'],
@@ -958,7 +973,7 @@ function aggregateReport(book,terms,fallback,campaign){
  if(campaign&&!cols.campaign)throw Error('报告缺少广告活动名称，无法应用活动筛选。')
  for(const row of book.rows){
   const term=normalizeTerm(row[cols.term])
-  if(!term||['合计','总计','total','grand total'].includes(term))continue
+  if(!isReportTerm(term))continue
   if(campaign&&!normalizeTerm(row[cols.campaign]).includes(campaign))continue
   const day=dateString(cols.date?row[cols.date]:fallback)
   if(cols.end&&row[cols.end]!=null){
@@ -983,26 +998,53 @@ function aggregateReport(book,terms,fallback,campaign){
  if(currencies.size>1)throw Error('匹配行含多个币种，请先按币种拆分报告。')
  return {reports,hitRows,skipped,ranges,currency:[...currencies][0]||'',cols}
 }
+function isReportTerm(term){
+ return term&&!['合计','总计','汇总','小计','全部','total','grand total','-','--','—'].includes(term)
+}
+function resolveImportDay(fileName,columns,manual,localDay){
+ if(columns.date)return {day:localDay,reason:'报告日期列'}
+ const range=fileName.match(/(?:^|[-_])(\d{4}|\d{8})[-_](\d{4}|\d{8})(?=[-_.]|$)/)
+ if(range&&range[1]!==range[2])throw Error('该文件名显示为跨日汇总，表内没有逐日日期。请导出单日报告。')
+ if(manual)return {day:dateString(manual),reason:'手动指定日期'}
+ if(!range)return {day:localDay,reason:'报告缺少日期，默认今天'}
+ const raw=range[1]
+ const year=raw.length===8?raw.slice(0,4):localDay.slice(0,4)
+ const iso=year+'-'+raw.slice(-4,-2)+'-'+raw.slice(-2)
+ return {day:dateString(iso),reason:raw.length===4?'文件名月日，年份默认今年，可手动指定':'文件名日期'}
+}
 async function importDay(input){
  if(!input.files.length||uploading)return
  const file=input.files[0],terms=state.tracked.slice()
- const fallback=$('importDate').value,campaign=normalizeTerm($('campaignFilter').value)
+ const manual=$('importDate').value,localDay=$('importDate').dataset.today,campaign=normalizeTerm($('campaignFilter').value)
  input.value=''
- if(!terms.length)return alert('请先添加需要复盘的关键词。')
+ const firstImport=!terms.length
  uploading=true
  input.disabled=true
  const message=$('uploadStatus')
  message.textContent='正在本机读取报告…'
  try{
   const book=await readXlsx(await file.arrayBuffer())
-  const {reports,hitRows,skipped,ranges,currency,cols}=aggregateReport(book,terms,fallback,campaign)
+  const columns=reportColumns(book.headers)
+  const {day,reason}=resolveImportDay(file.name,columns,manual,localDay)
+  if(firstImport){
+   const distinct=new Map()
+   for(const row of book.rows){
+    if(campaign&&!normalizeTerm(row[columns.campaign]).includes(campaign))continue
+    const term=normalizeTerm(row[columns.term])
+    if(isReportTerm(term))distinct.set(term,String(row[columns.term]).trim())
+   }
+   if(!distinct.size)throw Error('没有可跟踪的搜索词，请检查文件和活动筛选。')
+   terms.push(...distinct.values())
+  }
+  const {reports,hitRows,skipped,ranges,currency,cols}=aggregateReport(book,terms,day,campaign)
   const dates=[...reports.keys()].sort()
   const matches=new Set([...reports.values()].flatMap(m=>[...m.keys()]))
   const duplicate=dates.filter(d=>state.reports[d])
   const scope=campaign?'活动名含「'+campaign+'」':'全部广告活动'
   const time=dates.length===1?dates[0]:dates[0]+' 至 '+dates.at(-1)+'（'+dates.length+' 天）'
-  const summary=time+' · '+scope+' · 匹配 '+matches.size+' / '+terms.length+' 个词，共 '+hitRows+' 行'+(skipped?'。跳过 '+skipped+' 行跨日汇总，涉及跟踪词 '+ranges.length+' 行。请按天导出补齐。':'')
-  if(!confirm(summary+'\n订单与销售列：'+cols.orders+' / '+cols.sales+'\n'+(duplicate.length?'有 '+duplicate.length+' 天已有记录。确认后将整日替换这些日期的数据。':'确认保存至本机？'))){
+  const summary=time+'（'+reason+'） · '+scope+' · 匹配 '+matches.size+' / '+terms.length+' 个词，共 '+hitRows+' 行'+(skipped?'。跳过 '+skipped+' 行跨日汇总，涉及跟踪词 '+ranges.length+' 行。请按天导出补齐。':'')
+  const addNotice=firstImport?'当前没有跟踪词。确认后将报告中的 '+terms.length+' 个搜索词加入复盘。\n':''
+  if(!confirm(addNotice+summary+'\n匹配列：'+cols.term+' · 订单与销售列：'+cols.orders+' / '+cols.sales+'\n'+(duplicate.length?'有 '+duplicate.length+' 天已有记录。确认后将整日替换这些日期的数据。':'确认保存至本机？'))){
    message.textContent='已取消导入'
    return
   }
@@ -1011,7 +1053,9 @@ async function importDay(input){
    const partial=[...new Set(ranges.filter(r=>r.day<=date&&date<=r.end).map(r=>r.term))]
    next[date]={currency,scope,source:file.name,terms:terms.map(normalizeTerm),data:Object.fromEntries(entries),partial,skipped}
   }
-  localStorage.setItem(key,JSON.stringify({...state,reports:next}))
+  const tracked=firstImport?[...new Set([...state.tracked,...terms])]:state.tracked
+  localStorage.setItem(key,JSON.stringify({...state,tracked,reports:next}))
+  state.tracked=tracked
   state.reports=next
   reviewDate=dates.at(-1)
   reviewPage=0
@@ -1091,10 +1135,10 @@ function renderReview(){
  <div class="bar"><h2>跟踪关键词</h2>${btn('从我的选词加入','reviewChoice()')}</div>
  <form id="termForm" class="bar"><input id="newTerm" placeholder="输入客户搜索词" required><button class="go">加入复盘</button></form>
  <h3>导入商品推广搜索词报告</h3>
- <div class="grid"><label>默认日期（仅在报告无日期列时使用）<input type="date" id="importDate" value="${local}"></label>
+ <div class="grid"><label>指定日期（无日期列时可选）<input type="date" id="importDate" data-today="${local}"></label>
  <label>广告活动名称包含（可选）<input id="campaignFilter" placeholder="留空合计全部活动"></label>
  <label>Excel 文件（.xlsx）<input type="file" id="dailyFile" accept=".xlsx" onchange="importDay(this)"></label></div>
- <p class="muted" id="uploadStatus" role="status">按客户搜索词整词匹配，忽略大小写和多余空格。相同日期重新导入会替换当天快照。新增跟踪词后可重导历史报告。</p>
+ <p class="muted" id="uploadStatus" role="status">按客户搜索词或用户搜索词匹配。无日期列时优先使用指定日期，再识别文件名单日范围，缺年份默认今年。相同日期重导会替换整日数据。</p>
  <details><summary>达标条件 · 可调整</summary><form id="limitsForm"><div class="grid">${rules.map(([k,name])=>'<label>'+name+'<input type="number" min="'+(k==='ctr'?0:0.000001)+'" step="'+(['clicks','orders'].includes(k)?1:'any')+'" required name="'+k+'" value="'+state.limits[k]+'"></label>').join('')}</div><button class="go">保存条件</button></form></details>
  </div>
  <div class="bar"><h2>每日表现</h2><select id="reportDay" onchange="reviewDate=this.value;reviewPage=0;renderReview()">${dates.length?dates.map(d=>'<option '+(d===reviewDate?'selected':'')+'>'+d+'</option>').join(''):'<option>待导入</option>'}</select></div>
