@@ -442,7 +442,7 @@ function home(){
 }
 
 const ki=[1,1,1,1,-1,0,1,1,1,-1,-1,1,-1,3,0,-1],start=[3,3,3,3,0,3,3,3,3,0,0,3,0,3,1,0]
-function go(t){tab=t;$('nav').innerHTML=[0,1,3,4,2].map(i=>btn(['阶段指南','关键词库','原表浏览','我的选词 · '+state.pool.length,'操作与复盘'][i],'go('+i+')',(i===2?'original ':'')+(i===t?'on':''))).join('');[home,library,raw,pool,renderReview][t]();window.scrollTo(0,0)}
+function go(t){tab=t;$('nav').innerHTML=[0,1,3,5,4,2].map(i=>btn(['阶段指南','关键词库','原表浏览','我的选词 · '+state.pool.length,'操作与复盘','AI 分析'][i],'go('+i+')',(i===2?'original ':'')+(i===t?'on':''))).join('');[home,library,raw,pool,renderReview,analysisPage][t]();window.scrollTo(0,0)}
 
 let byMonth=false
 function openSrc(i,m=false){src=i;byMonth=m;go(2)}
@@ -1505,7 +1505,7 @@ function strip(){hideTip();
 let backupTitle=app.querySelector('input[type=file]')?.parentElement.querySelector('h3')
 if(backupTitle){mark(backupTitle,'本地数据备份','导出 JSON 保存全部个人选词和复盘记录。换设备后导入合并，同一日期的复盘报告以本机数据为准。请勿把备份上传到公开仓库。','个人数据 · 可选导入');backupTitle.insertAdjacentHTML('afterend',badge('个人文件 · 可选导入',2))}
 if(tab==3){let t=app.querySelector('h1');mark(t,'我的选词','在词库点击英文词，再加入候选。这里按关键词去重，可导出 CSV 或勾选多个词加入每日复盘。收藏不会同步到广告后台。','个人收藏')}
-let labels=[badge('建议节奏',1)+badge('原表历史数据'),badge('原表数据 · 单量已重算')+badge('个人筛选',2),badge('原表浏览 · 单量已重算')+' 含原表假设及投放建议',badge('个人收藏',2)+' 只保存在当前浏览器',badge('搜索词报告',2)+badge('建议参数 · 可改',1)+badge('自动计算',3)]
+let labels=[badge('建议节奏',1)+badge('原表历史数据'),badge('原表数据 · 单量已重算')+badge('个人筛选',2),badge('原表浏览 · 单量已重算')+' 含原表假设及投放建议',badge('个人收藏',2)+' 只保存在当前浏览器',badge('搜索词报告',2)+badge('建议参数 · 可改',1)+badge('自动计算',3),badge('美国站 · 西柚洞察',3)]
 app.insertAdjacentHTML('afterbegin','<div class="helpbar">'+labels[tab]+hb()+'</div><div class="assist">悬停或点按带虚线的名称查看说明。点空白处收起，关闭帮助后可点表头排序。</div>');syncHelp()}
 function decorateCards(root){root.querySelectorAll('.card small').forEach(e=>{let n=e.textContent,kind=tab==4&&!dlg.open?3:n=='个人候选'?2:0;mark(e,n,null,kind==3?'自动计算 · 分母为零或缺数时显示 —':kind==2?'个人收藏':(/估算|日均出单/.test(n))?'修订模型估算':'原表历史数据');e.parentElement.insertAdjacentHTML('beforeend',badge(kind==3?'自动计算':kind==2?'个人收藏':(/估算|日均出单/.test(n))?'修订估算':'原表',kind))})}
 const H=home,R=raw,D=draw,P=pool,M=modal,T=detail
@@ -1551,24 +1551,139 @@ detail=function(i){
 }
 </script>
 <style>
-#dlg:has(#analysisForm){width:min(900px,96vw);max-width:96vw}
-#analysisForm fieldset{border:1px solid #d3dfe5;border-radius:10px;padding:14px;margin:12px 0}
-#analysisForm legend{font-weight:650}
-#analysisForm .agInputs{display:flex;gap:16px;align-items:end;flex-wrap:wrap}
-#analysisForm .agInputs label{display:grid;gap:4px}
-#campaignList{display:grid;gap:4px;max-height:150px;overflow:auto;margin:8px 0}
-#analysisForm input[type=checkbox],#analysisResults input[type=checkbox]{width:auto;min-height:0}
-#campaignList label,#analysisForm .agCheck{display:flex;align-items:baseline;gap:8px}
-#analysisResults article{border-top:1px solid #dae2e8;padding:12px 2px}
-#analysisResults article header{position:static;background:none;box-shadow:none;color:inherit;min-height:0;display:flex;align-items:center;gap:8px;padding:0;flex-wrap:wrap}
-#analysisResults p{margin:6px 0}
-#analysisResults .decision{color:#284a73;background:#e9f1fa;border-radius:5px;padding:2px 8px;font-weight:650}
-#analysisResults .sourceFacts{font-size:13px;color:#465d6c}
-#analysisStatus{white-space:pre-line}
+#nav{overflow-x:auto;scrollbar-width:none}
+#nav button{white-space:nowrap;flex-shrink:0}
+.aiLayout{display:grid;grid-template-columns:minmax(270px,32%) minmax(0,1fr);gap:20px;align-items:start}
+.aiLayout h2,.aiLayout h3{margin:0 0 12px}
+.aiLayout .panel{margin:0;padding:20px}
+.aiLayout [hidden]{display:none!important}#analysisResults{scroll-margin-top:105px}.aiLayout label{display:block;line-height:1.6;overflow-wrap:anywhere}
+.aiLayout input:not([type=checkbox]){width:100%;max-width:100%;margin:5px 0 10px;box-sizing:border-box}
+.aiLayout input[type=checkbox]{width:auto;min-height:0;accent-color:#3455ae}
+.aiLayout fieldset{margin:0 0 16px;padding:0 0 14px;border:none;border-bottom:1px solid #e3e8ef;min-width:0}
+.aiLayout legend{font-size:16px;font-weight:700;margin-bottom:8px}
+.aiLayout .pickList{max-height:170px;overflow:auto;padding:3px 0}
+.aiLayout .pickList label{padding:6px;border-radius:6px;cursor:pointer}
+.aiLayout .pickList label:has(:checked){background:#edf3ff;color:#284c92}
+.aiLayout .agCheck{font-size:13px;margin-top:10px}
+.aiLayout .muted,.aiLayout small{font-size:13px;line-height:1.65}
+.aiLayout .go{background:#284a93;border-color:#284a93;color:white}
+.aiLayout .go:disabled{opacity:.48}
+#analysisStatus{color:#92491d;margin:10px 0;white-space:pre-line}
+.aiIntro{padding:28px;border-radius:16px;background:linear-gradient(118deg,#172f4b,#364a80);color:white}
+.aiIntro h2{color:white;font-size:23px}
+.aiIntro p{color:#dbe7fc;line-height:1.75}
+.aiIntro strong{color:#fff}
+.aiIntro div{display:flex;flex-wrap:wrap;gap:8px}
+.aiIntro span{background:#ffffff15;border:1px solid #ffffff25;border-radius:8px;padding:8px 12px}
+#analysisResults article{background:white;border:1px solid #d9e2eb;padding:20px;border-radius:14px;margin:14px 0;overflow-wrap:anywhere}
+#analysisResults .decision{color:#2c4e8b;background:#e8f0ff;border-radius:7px;padding:5px 10px;font-weight:650}
+#analysisResults .decision.warn{background:#fff0dd;color:#99501b}
+#analysisResults .decision.test{background:#dcf4ee;color:#136658}
+.aiNext{background:#f2f6fc;border-radius:9px;padding:12px;line-height:1.65}
+.aiFacts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
+.aiFacts div{line-height:1.8;font-size:13px;color:#486074}
+.aiFacts b{display:block;color:#142c46}
+.aiTrend{display:flex;align-items:end;gap:8px;height:70px}
+.aiTrend span{flex:1;text-align:center;line-height:1.3;font-size:11px}
+.aiTrend i{display:block;margin:2px auto;background:#809ee0;width:80%;border-radius:4px 4px 0 0}
+.aiTrend span:last-child i{background:#385faa}
+#analysisResults .bar{justify-content:space-between;gap:8px}
+#analysisResults p{line-height:1.7}
+@media(max-width:820px){.aiLayout,.aiFacts{grid-template-columns:1fr}.aiIntro{padding:18px}.aiLayout .panel{padding:14px}}
 </style>
 <script>
-const analysisHost='http://127.0.0.1:18765'
-let pairedSession='',analysisSerial=0
+const analysisHost='https://popilush-swim-analysis.popilush-rowan-jj.workers.dev'
+let xydcKey='',accessKey='',analysisSerial=0,analysisSelection=[]
+async function cloudRequest(path,payload,password){
+ if(!analysisHost.startsWith('https://'))throw Error('云端接口尚未部署，请联系管理员完成配置。')
+ const response=await fetch(analysisHost+path,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','Authorization':'Bearer '+password},body:JSON.stringify(payload)})
+ if(response.status===401)accessKey=''
+ const result=await response.json()
+ if(!response.ok)throw Error(result.error||'分析服务暂不可用。')
+ return result
+}
+const xydcEndpoint = 'https://mcp.xydc.com/mcp'
+const task = '结合本款 ASIN、西柚市场数据和搜索词报告，逐词给出本周投放建议、判断依据和下一步操作。'
+
+async function marketData(token, asin, words) {
+  const headers = {Authorization:'Bearer '+token, Accept:'application/json, text/event-stream', 'Content-Type':'application/json'}
+  let id = 0
+  async function rpc(method, params, notify=false) {
+    const packet = {jsonrpc:'2.0',method,params}
+    if (!notify) packet.id = ++id
+    const res = await fetch(xydcEndpoint,{method:'POST',headers,body:JSON.stringify(packet),redirect:'error',signal:AbortSignal.timeout(30000)})
+    if (!res.ok) throw Error(res.status===401||res.status===403?'西柚 Token 无效，请重新输入。':'西柚连接失败（'+res.status+'）')
+    const session = res.headers.get('mcp-session-id')
+    if (session) headers['Mcp-Session-Id'] = session
+    if (notify) {await res.body?.cancel(); return}
+    let result
+    if (res.headers.get('content-type')?.includes('text/event-stream')) {
+      let buffer = ''
+      for await (const part of res.body.pipeThrough(new TextDecoderStream())) {
+        buffer += part
+        const lines = buffer.split('\n')
+        buffer = lines.pop()
+        for (const line of lines) {
+          if (!line.startsWith('data:')) continue
+          const event = JSON.parse(line.slice(5))
+          if (event.id === packet.id) result = event.result
+        }
+        if (result) break
+      }
+    } else result = (await res.json()).result
+    if (!result) throw Error('西柚无响应')
+    return result
+  }
+  const init = await rpc('initialize',{protocolVersion:'2025-03-26',capabilities:{},clientInfo:{name:'popilush-swim',version:'2'}})
+  headers['MCP-Protocol-Version'] = init.protocolVersion
+  await rpc('notifications/initialized',{},true)
+  const missing = []
+  async function query(name,args,purpose) {
+    try {
+      const result = await rpc('tools/call',{name,arguments:{country:'US',...args,user_task:task,intent_summary:purpose}})
+      const body = result.structuredContent || JSON.parse(result.content[0].text)
+      if (result.isError || body.status !== 200 || !body.data) throw Error()
+      return body.data
+    } catch {
+      missing.push(name)
+      return {}
+    }
+  }
+  const now = new Date()
+  const ago = days => new Date(now.getTime()-days*86400000).toISOString().slice(0,10)
+  const lastSaturday = now.getUTCDay()+1
+  const [product,info,trend] = await Promise.all([
+    query('get_asin_info',{asins:[asin]},'核对本款商品特征'),
+    query('get_keyword_info',{keywords:words},'查询市场参考 CPC 和搜索量'),
+    query('get_keyword_aba_trends',{keywords:words,start_week:ago(lastSaturday+34),end_week:ago(lastSaturday)},'查看最近四个已发布周的搜索走势')
+  ])
+  const own = product.entities?.find(p=>p.asin===asin)
+  const rows = []
+  for (let i=0;i<words.length;i+=4) {
+    const batch = await Promise.all(words.slice(i,i+4).map(async word=>{
+      const top = await query('get_keyword_asin_analysis',{keyword:word,page_size:3},'对比获流商品的款式')
+      const match = item=>item.searchTerm?.toLowerCase()===word.toLowerCase()
+      const row = info.list?.find(match)
+      const aba = row?.abaReport
+      const weeks = (trend.entities?.find(match)?.trends||[]).filter(w=>w.reportToDate)
+        .sort((a,b)=>a.reportToDate.localeCompare(b.reportToDate)).slice(-4)
+      return {word,weekEnd:aba?.reportToDate,volume:aba?.weeklySearchVolume,rank:aba?.searchFrequencyRank,
+        cpc:row?.costPerClick?.value,weeks:weeks.map(w=>[w.reportToDate,w.weeklySearchVolume]),
+        leaders:(top.list||[]).map(c=>[c.asin,c.asinInfo?.title])}
+    }))
+    rows.push(...batch)
+  }
+  if (missing.length===3+words.length) throw Error('西柚查询失败')
+  return {asin,title:own?.title,features:own?.bulletPoint?.slice(0,5),rows,missing}
+}
+
+
+function volumeChart(weeks){
+ const valid=(weeks||[]).filter(w=>Number.isFinite(w[1]))
+ if(valid.length<2)return ''
+ const peak=Math.max(1,...valid.map(w=>w[1]))
+ return '<div class="aiTrend">'+valid.map(([d,v])=>'<span>'+fmt(v)+'<i style="height:'+Math.max(2,Math.round(36*v/peak))+'px"></i>'+esc(d.slice(5))+'</span>').join('')+'</div>'
+}
 function localDay(){
  const now=new Date()
  return new Date(now-now.getTimezoneOffset()*60000).toISOString().slice(0,10)
@@ -1654,30 +1769,46 @@ function analysisMemoryHtml(word){
  return '<section class="panel"><h3>加入复盘时的分析</h3><p>'+esc([note.date,note.mode,note.asin,...note.campaigns].join(' · '))+'</p><b>'+esc(note.decision)+'</b><p>'+esc(note.basis)+'</p><p>下一步　'+esc(note.next)+'</p><details><summary>查看当时的数据</summary><p>广告窗口 '+esc(daysBefore(note.end,6))+' 至 '+esc(note.end)+' · '+esc(note.ads)+'</p><p>'+esc(note.market)+'</p></details></section>'
 }
 function openWordAnalysis(){
- const words=[...new Set([...poolChecked].map(i=>state.pool[i]).filter(Boolean))]
- if(words.length>20){alert('每批最多分析 20 个词，请分批勾选。');return}
- if(!words.length)return
+ analysisSelection=[...poolChecked].map(i=>state.pool[i])
+ go(5)
+}
+function analysisPage(){
  const serial=++analysisSerial,{campaigns,asins}=analysisCatalog(),today=localDay()
  const previous=Object.keys(state.reports).sort().at(-1)
- const local=location.origin===analysisHost
- modal('分析勾选词',`<form id="analysisForm"><fieldset><legend>分析范围 · 美国站 · ${words.length} 个词</legend>
+ const words=analysisSelection.filter(w=>state.pool.includes(w))
+ app.innerHTML=`<div class="bar"><h1>AI 分析</h1><button onclick="go(3)">返回我的选词</button><button id="lockAI" ${accessKey?'':'hidden'}>锁定分析</button></div>
+ <div class="aiLayout"><form class="panel" id="analysisForm">
+ <fieldset><legend>选择关键词　<span id="wordCount"></span></legend>
+ ${state.pool.length?'<input id="findWord" placeholder="搜索我的选词"><div class="pickList" id="wordList"></div>':'<p>先在关键词库收藏想分析的词。</p><button type="button" onclick="go(1)">去关键词库选词</button>'}
+ </fieldset>
+ <fieldset><legend>确认款式与投放时间</legend>
  <div class="agInputs"><label>本款 ASIN<input id="analysisAsin" list="analysisAsins" required minlength="10" maxlength="10" pattern="[A-Za-z0-9]{10}" placeholder="输入或选择 ASIN"><datalist id="analysisAsins">${asins.map(a=>'<option value="'+esc(a)+'">').join('')}</datalist></label>
  <label>广告观察期末日（含当日共 7 天）<input type="date" id="analysisEnd" value="${today}" max="${today}" required></label>
  ${previous&&previous<=today?'<button type="button" id="lastReport">用最近报告日 '+esc(previous)+'</button>':''}</div>
- <p><b>本款广告活动</b></p><input id="findCampaign" placeholder="查找活动名称"><div id="campaignList"></div>
+ </fieldset><fieldset><legend>选择本款广告活动</legend><input id="findCampaign" placeholder="查找活动名称"><div class="pickList" id="campaignList"></div>
  <label class="agCheck"><input type="checkbox" id="confirmScope">我确认所选活动中缺少推广 ASIN 的明细可归属于本款。</label>
- <label class="agCheck"><input type="checkbox" id="marketOnly">仅查看市场机会（本次没有可归属的广告活动）</label>
+ <label class="agCheck"><input type="checkbox" id="marketOnly" ${campaigns.length?'':'checked'}>仅查看市场机会（本次没有可归属的广告活动）</label>
  <p class="muted" id="scopeStatus"></p></fieldset>
- ${local?'':`<fieldset><legend>本机分析服务</legend><label>配对码 <input id="pairInput" type="password" autocomplete="off" placeholder="粘贴本机服务配对码"></label> <a href="${analysisHost}/pair" target="_blank" rel="noopener noreferrer">查看本机配对码</a><p class="muted">先运行部署包里的「启动本机分析.command」。配对后可在当前页面使用原有选词与报告。</p></fieldset>`}
- <p class="muted">西柚按调用计费。查询美国站商品、市场 CPC、近四个可用周的趋势及各词近七天前三个获流商品。Codex 仅接收商品、关键词和汇总指标。</p>
- <button class="go" type="submit">生成本周建议</button> <button type="button" id="adOnly">仅查看本地报告</button>
- </form><p id="analysisStatus" role="status"></p><div id="analysisResults"></div>`)
+ <label id="tokenBox" ${xydcKey?'hidden':''}>西柚 MCP Token<input type="password" id="xydcInput" placeholder="仅发送给西柚，刷新后清除" autocomplete="off"></label>
+ <div id="loginBox" ${accessKey?'hidden':''}><label>AI 分析密码<input type="password" id="aiPassword" autocomplete="current-password" placeholder="请输入访问密码"></label></div>
+ <p class="muted">生成建议将调用西柚付费查询。浏览器直连西柚，AI 只接收商品、关键词、市场数据和广告汇总。</p>
+ <button class="go" type="submit">生成本周建议</button> <button type="button" id="directMarket">仅查西柚</button> <button type="button" id="adOnly">仅看报告</button><p id="analysisStatus" role="status"></p>
+ </form><section><div class="aiIntro"><h2>本周哪些词值得投？</h2><p>选好关键词和本款 ASIN，再勾选广告活动。还没投放的词可以选择「仅查看市场机会」。</p><div><span>近四周搜索走势</span><span>同类商品匹配度</span><span>本款广告成本</span></div></div>
+ <div id="analysisResults" aria-live="polite"></div></section></div>`
+ strip()
  const form=$('analysisForm'),list=$('campaignList'),status=$('analysisStatus'),results=$('analysisResults')
- if($('pairInput'))$('pairInput').value=pairedSession
+ $('lockAI').onclick=()=>{accessKey='';xydcKey='';analysisPage()}
+ if($('wordList')){
+  $('wordList').innerHTML=state.pool.map((w,i)=>'<label><input type="checkbox" value="'+i+'" '+(words.includes(w)?'checked':'')+'> '+esc(w)+'</label>').join('')
+  $('findWord').oninput=e=>{for(const l of $('wordList').children)l.hidden=!normalizeTerm(l.textContent).includes(normalizeTerm(e.target.value))}
+ }
  list.innerHTML=campaigns.map((c,i)=>'<label><input type="checkbox" value="'+i+'">'+esc(c)+'</label>').join('')||'<small>暂无活动明细，请在复盘页重导含广告活动名称的搜索词报告。</small>'
  $('findCampaign').oninput=e=>{for(const label of list.querySelectorAll('label'))label.style.display=normalizeTerm(label.textContent).includes(normalizeTerm(e.target.value))?'':'none'}
  const choose=()=>[...list.querySelectorAll('input:checked')].map(el=>campaigns[+el.value])
  function refresh(){
+  words.splice(0,words.length,...[...form.querySelectorAll('#wordList input:checked')].map(el=>state.pool[+el.value]))
+  analysisSelection=words.slice()
+  $('wordCount').textContent=words.length+' / 20'
   const asin=$('analysisAsin').value.trim().toUpperCase(),end=$('analysisEnd').value,only=$('marketOnly').checked
   if(!end)return
   $('confirmScope').disabled=only
@@ -1686,20 +1817,26 @@ function openWordAnalysis(){
   $('scopeStatus').textContent=evidence.start+' 至 '+end+' · 活动报告覆盖 '+evidence.covered+'/7 天。'+(evidence.legacy?'其中 '+evidence.legacy+' 天为旧版合计，重导原 Excel 后可按活动分析。':'')+(end<daysBefore(today,6)?'当前选中历史窗口。':'')
   results.replaceChildren();status.textContent=''
  }
- form.onchange=e=>{if(e.target.id!=='confirmScope')$('confirmScope').checked=false;refresh()}
+ form.onchange=e=>{
+  if(['findWord','findCampaign','aiPassword'].includes(e.target.id))return
+  if(e.target.closest('#campaignList')||['analysisAsin','analysisEnd','marketOnly'].includes(e.target.id))$('confirmScope').checked=false
+  refresh()
+ }
  if($('lastReport'))$('lastReport').onclick=()=>{$('analysisEnd').value=previous;$('confirmScope').checked=false;refresh()}
  refresh()
  function show(rows,reply,end,asin,selected){
   const advice=new Map((reply.advice||[]).map(r=>[r.word,r])),market=new Map((reply.market?.rows||[]).map(r=>[r.word,r]))
-  results.innerHTML='<h3>'+esc(asin)+' · '+(advice.size?'AI 逐词建议':'本地规则建议')+'</h3><p class="sourceFacts">'+esc([reply.market?.title,selected.join('、')||'仅市场',daysBefore(end,6)+' 至 '+end].filter(Boolean).join(' · '))+'</p>'+
-   '<label><input type="checkbox" id="analysisAll"> 全选分析结果</label> <button id="reviewChosen" class="go" disabled>将勾选词加入复盘</button>'+
+  results.innerHTML='<div class="panel" style="margin:14px 0"><h3>'+rows.length+' 个词 · '+esc(asin)+' · '+(advice.size?'AI 逐词建议':'本地规则建议')+'</h3><p class="sourceFacts">'+esc([reply.market?.title,selected.join('、')||'仅市场',daysBefore(end,6)+' 至 '+end].filter(Boolean).join(' · '))+'</p>'+
+   '<label><input type="checkbox" id="analysisAll"> 全选分析结果</label> <button id="reviewChosen" class="go" disabled>将勾选词加入复盘</button></div>'+
    rows.map((r,i)=>{
     const a=advice.get(r.word),m=market.get(r.word),[decision,basis,next]=a?[a.decision,a.evidence,a.next]:localAdvice(r.ad,end<daysBefore(today,6))
-    return '<article><header><label><input type="checkbox" class="reviewPick" value="'+i+'"> <b>'+esc(r.word)+'</b></label><span class="decision">'+esc(decision)+'</span></header>'+
-     '<p>'+esc(basis)+'</p><p><b>下一步</b>　'+esc(next)+'</p><p class="sourceFacts"><b>本款广告</b>　'+esc(analysisAdLine(r.ad))+'</p>'+
-     '<p class="sourceFacts"><b>西柚市场</b>　'+esc(analysisMarketLine(m))+'</p>'+
+    const tone=/暂缓|复核|止损/.test(decision)?'warn':/优先|保持/.test(decision)?'test':''
+    return '<article><div class="bar"><label><input type="checkbox" class="reviewPick" value="'+i+'"> <b>'+esc(r.word)+'</b></label><span class="decision '+tone+'">'+esc(decision)+'</span></div>'+
+     '<p>'+esc(basis)+'</p><div class="aiNext"><b>下一步</b>　'+esc(next)+'</div><div class="aiFacts"><div><b>本款广告</b>'+esc(analysisAdLine(r.ad))+'</div>'+
+     '<div><b>西柚市场</b>'+esc(analysisMarketLine(m).split(' · 周搜索量 ').slice(0,2).join(' · 周搜索量 '))+volumeChart(m?.weeks)+'</div></div>'+
      (m?.leaders?.length?'<details><summary>查看获流商品</summary>'+m.leaders.map(([id,title])=>'<p>'+esc(id)+' · '+esc(title??'无标题')+'</p>').join('')+'</details>':'')+'</article>'
    }).join('')
+  results.scrollIntoView({behavior:'smooth',block:'start'})
   const picks=[...results.querySelectorAll('.reviewPick')],all=$('analysisAll'),join=$('reviewChosen')
   const update=()=>{const n=picks.filter(el=>el.checked).length;all.checked=n===picks.length;all.indeterminate=n>0&&n<picks.length;join.disabled=!n;join.textContent='将勾选词加入复盘（'+n+'）'}
   all.onchange=()=>{for(const el of picks)el.checked=all.checked;update()}
@@ -1717,34 +1854,69 @@ function openWordAnalysis(){
    addReview(chosen.map(r=>r.word))
   }
  }
- async function run(withMarket){
+ async function run(withMarket,direct=false){
+  if(!words.length||words.length>20){status.textContent='请选择 1–20 个关键词。';return}
   if(!form.reportValidity())return
   const asin=$('analysisAsin').value.trim().toUpperCase(),end=$('analysisEnd').value
   const only=$('marketOnly').checked,selected=only?[]:choose()
   const {rows,manual}=adEvidence(words,asin,selected,end)
-  if(!only&&!selected.length){status.textContent='请选择本款活动，或勾选仅查看市场机会。';return}
+  if(!direct&&!only&&!selected.length){status.textContent='请选择本款活动，或勾选仅查看市场机会。';return}
   if(manual&&!$('confirmScope').checked){status.textContent='所选明细缺少推广 ASIN，请先确认这些活动属于本款。';return}
   if(!withMarket){show(rows,{},end,asin,selected);status.textContent='仅使用当前浏览器的广告报告。';return}
-  const pairing=local?'':$('pairInput').value.trim()
-  if(!local&&!pairing){status.textContent='请先填写本机配对码。';return}
+  const token=xydcKey||$('xydcInput').value.trim().replace(/^Bearer\s+/i,'')
+  if(!token){status.textContent='请填入自己的西柚 MCP Token。';$('xydcInput').focus();return}
+  const password=accessKey||$('aiPassword').value
+  if(!direct&&!password){status.textContent='请先输入 AI 分析密码。';$('aiPassword').focus();return}
   const controls=[...form.elements].map(el=>[el,el.disabled])
   for(const [el] of controls)el.disabled=true
   results.replaceChildren()
   status.textContent='正在查询西柚市场数据，并结合本款广告生成分析…'
   try{
-   const pair=local?await fetch(analysisHost+'/session',{headers:{'X-Swim-Local':'1'},redirect:'error'}).then(r=>{if(!r.ok)throw Error('无法读取本机配对信息');return r.text()}):pairing
-   const response=await fetch(analysisHost+'/analyze',{method:'POST',redirect:'error',headers:{'Content-Type':'application/json','X-Swim-Pair':pair},body:JSON.stringify({asin,end,rows,limits:state.limits})})
-   const reply=await response.json()
-   if(!response.ok)throw Error(reply.error||'分析服务暂不可用')
-   if(serial!==analysisSerial||!form.isConnected||!dlg.open)return
-   pairedSession=pair
+   if(!direct&&!accessKey)await cloudRequest('/login',{},password)
+   if(serial!==analysisSerial||!form.isConnected)return
+   if(!direct){
+    accessKey=password
+    $('aiPassword').value=''
+    $('loginBox').hidden=true
+   }
+   $('lockAI').hidden=false
+   let market
+   try{
+    market=await marketData(token,asin,words.slice())
+   }catch(error){
+    xydcKey=''
+    if(form.isConnected)$('tokenBox').hidden=false
+    throw Error(error instanceof TypeError?'无法直连西柚，请检查网络。':error.message)
+   }
+   if(serial!==analysisSerial||!form.isConnected)return
+   xydcKey=token
+   $('tokenBox').hidden=true
+   $('xydcInput').value=''
+   if(direct){
+    show(rows,{market},end,asin,selected)
+    status.textContent=market.missing.length?'部分西柚数据缺失，请核对额度。':'西柚查询完成，广告判断采用本地规则。'
+    return
+   }
+   status.textContent='已获取西柚数据，正在生成逐词建议…'
+   let reply
+   try{
+    reply=await cloudRequest('/analyze',{asin,end,rows,limits:state.limits,market},password)
+   }catch(error){
+    reply={market,warning:'已显示西柚数据。AI 暂不可用，建议由本地规则生成。'}
+    $('loginBox').hidden=!!accessKey
+   }
+   if(serial!==analysisSerial||!form.isConnected)return
    show(rows,reply,end,asin,selected)
    status.textContent=[reply.warning||'分析完成。',reply.market?.missing?.length?'部分西柚数据未返回，见各词的数据依据。':''].filter(Boolean).join(' ')
   }catch(err){
-   status.textContent=err instanceof TypeError?'连接不到本机分析服务。请启动服务，并允许浏览器访问本地网络；也可在本机服务页面导入 JSON 备份后分析。':err.message
+   if(form.isConnected){
+    $('loginBox').hidden=!!accessKey
+    status.textContent=err instanceof TypeError?'无法连接云端分析接口，请检查网络或联系管理员。':err.message
+   }
   }finally{for(const [el,disabled] of controls)el.disabled=disabled}
  }
  form.onsubmit=e=>{e.preventDefault();run(true)}
+ $('directMarket').onclick=()=>run(true,true)
  $('adOnly').onclick=()=>run(false)
 }
 </script>
