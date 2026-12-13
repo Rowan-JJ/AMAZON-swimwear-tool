@@ -442,7 +442,7 @@ function home(){
 }
 
 const ki=[1,1,1,1,-1,0,1,1,1,-1,-1,1,-1,3,0,-1],start=[3,3,3,3,0,3,3,3,3,0,0,3,0,3,1,0]
-function go(t){tab=t;$('nav').innerHTML=[0,1,3,4,2,5].map(i=>btn(['阶段指南','关键词库','原表浏览','我的选词 · '+state.pool.length,'操作与复盘','西柚分析'][i],'go('+i+')',(i===2?'original ':'')+(i===t?'on':''))).join('');[home,library,raw,pool,renderReview,analysisPage][t]();window.scrollTo(0,0)}
+function go(t){tab=t;$('nav').innerHTML=[0,1,3,4,5,2].map(i=>btn(['阶段指南','关键词库','原表浏览','我的选词 · '+state.pool.length,'操作与复盘','西柚分析'][i],'go('+i+')',(i===2?'original ':'')+(i===t?'on':''))).join('');[home,library,raw,pool,renderReview,analysisPage][t]();window.scrollTo(0,0)}
 
 let byMonth=false
 function openSrc(i,m=false){src=i;byMonth=m;go(2)}
