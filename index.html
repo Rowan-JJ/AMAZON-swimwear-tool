@@ -442,7 +442,7 @@ function home(){
 }
 
 const ki=[1,1,1,1,-1,0,1,1,1,-1,-1,1,-1,3,0,-1],start=[3,3,3,3,0,3,3,3,3,0,0,3,0,3,1,0]
-function go(t){tab=t;$('nav').innerHTML=[0,1,3,5,4,2].map(i=>btn(['阶段指南','关键词库','原表浏览','我的选词 · '+state.pool.length,'操作与复盘','AI 分析'][i],'go('+i+')',(i===2?'original ':'')+(i===t?'on':''))).join('');[home,library,raw,pool,renderReview,analysisPage][t]();window.scrollTo(0,0)}
+function go(t){tab=t;$('nav').innerHTML=[0,1,3,4,2,5].map(i=>btn(['阶段指南','关键词库','原表浏览','我的选词 · '+state.pool.length,'操作与复盘','AI 分析'][i],'go('+i+')',(i===2?'original ':'')+(i===t?'on':''))).join('');[home,library,raw,pool,renderReview,analysisPage][t]();window.scrollTo(0,0)}
 
 let byMonth=false
 function openSrc(i,m=false){src=i;byMonth=m;go(2)}
@@ -1575,6 +1575,10 @@ detail=function(i){
 .aiIntro strong{color:#fff}
 .aiIntro div{display:flex;flex-wrap:wrap;gap:8px}
 .aiIntro span{background:#ffffff15;border:1px solid #ffffff25;border-radius:8px;padding:8px 12px}
+.aiLayout>section,.aiLayout>form,#historyBar{min-width:0;overflow-wrap:anywhere}
+#historyBar{margin-top:14px;gap:10px;flex-wrap:wrap}
+#historyBar select{min-width:0;max-width:100%;flex:1 1 230px}
+#historyBar small{width:100%;color:#586f83}
 #analysisResults article{background:white;border:1px solid #d9e2eb;padding:20px;border-radius:14px;margin:14px 0;overflow-wrap:anywhere}
 #analysisResults .decision{color:#2c4e8b;background:#e8f0ff;border-radius:7px;padding:5px 10px;font-weight:650}
 #analysisResults .decision.warn{background:#fff0dd;color:#99501b}
@@ -1589,10 +1593,11 @@ detail=function(i){
 .aiTrend span:last-child i{background:#385faa}
 #analysisResults .bar{justify-content:space-between;gap:8px}
 #analysisResults p{line-height:1.7}
-@media(max-width:820px){.aiLayout,.aiFacts{grid-template-columns:1fr}.aiIntro{padding:18px}.aiLayout .panel{padding:14px}}
+@media(max-width:820px){.aiLayout,.aiFacts{grid-template-columns:minmax(0,1fr)}.aiIntro{padding:18px}.aiLayout .panel{padding:14px}}
 </style>
 <script>
 const analysisHost='https://popilush-swim-analysis.popilush-rowan-jj.workers.dev'
+const analysisHistory=[]
 let xydcKey='',accessKey='',analysisSerial=0,analysisSelection=[]
 async function cloudRequest(path,payload,password){
  if(!analysisHost.startsWith('https://'))throw Error('云端接口尚未部署，请联系管理员完成配置。')
@@ -1794,6 +1799,11 @@ function analysisPage(){
  <p class="muted">生成建议将调用西柚付费查询。浏览器直连西柚，AI 只接收商品、关键词、市场数据和广告汇总。</p>
  <button class="go" type="submit">生成本周建议</button> <button type="button" id="directMarket">仅查西柚</button> <button type="button" id="adOnly">仅看报告</button><p id="analysisStatus" role="status"></p>
  </form><section><div class="aiIntro"><h2>本周哪些词值得投？</h2><p>选好关键词和本款 ASIN，再勾选广告活动。还没投放的词可以选择「仅查看市场机会」。</p><div><span>近四周搜索走势</span><span>同类商品匹配度</span><span>本款广告成本</span></div></div>
+ <div id="historyBar" class="panel bar" hidden>
+ <label for="historyList">本次分析记录</label>
+ <select id="historyList"></select><button id="reopenAnalysis">重新查看分析结果</button>
+ <small>刷新页面后清空。重新查看不会再次调用西柚或 AI。</small>
+ </div>
  <div id="analysisResults" aria-live="polite"></div></section></div>`
  strip()
  const form=$('analysisForm'),list=$('campaignList'),status=$('analysisStatus'),results=$('analysisResults')
@@ -1824,12 +1834,35 @@ function analysisPage(){
  }
  if($('lastReport'))$('lastReport').onclick=()=>{$('analysisEnd').value=previous;$('confirmScope').checked=false;refresh()}
  refresh()
+ function historyOptions(){
+  const picker=$('historyList')
+  $('historyBar').hidden=!analysisHistory.length
+  picker.replaceChildren()
+  analysisHistory.forEach((entry,index)=>{
+   const {time,asin,rows,source}=entry
+   picker.add(new Option([time,asin,source,rows.length+' 词',rows[0].word].join(' · '),index))
+  })
+ }
+ historyOptions()
+ $('reopenAnalysis').onclick=()=>{
+  const entry=analysisHistory[Number($('historyList').value)]
+  if(entry)renderAnalysis(entry)
+ }
  function show(rows,reply,end,asin,selected){
+  const time=new Date().toLocaleTimeString('zh-CN',{hour12:false})
+  const source=reply.advice?.length?'AI 建议':reply.market?'西柚数据 · 本地规则':'本地报告'
+  const entry={rows,reply,end,asin,selected,time,source,generatedDay:today}
+  analysisHistory.unshift(entry)
+  historyOptions()
+  renderAnalysis(entry)
+ }
+ function renderAnalysis({rows,reply,end,asin,selected,time,source,generatedDay}){
   const advice=new Map((reply.advice||[]).map(r=>[r.word,r])),market=new Map((reply.market?.rows||[]).map(r=>[r.word,r]))
-  results.innerHTML='<div class="panel" style="margin:14px 0"><h3>'+rows.length+' 个词 · '+esc(asin)+' · '+(advice.size?'AI 逐词建议':'本地规则建议')+'</h3><p class="sourceFacts">'+esc([reply.market?.title,selected.join('、')||'仅市场',daysBefore(end,6)+' 至 '+end].filter(Boolean).join(' · '))+'</p>'+
+  status.textContent=reply.warning||''
+  results.innerHTML='<div class="panel" style="margin:14px 0"><small>'+esc(time+' · '+source)+'</small><h3>'+rows.length+' 个词 · '+esc(asin)+' · '+(advice.size?'AI 逐词建议 · Llama 3.3 70B':'本地规则建议')+'</h3><p class="sourceFacts">'+esc([reply.market?.title,selected.join('、')||'仅市场',daysBefore(end,6)+' 至 '+end].filter(Boolean).join(' · '))+'</p>'+
    '<label><input type="checkbox" id="analysisAll"> 全选分析结果</label> <button id="reviewChosen" class="go" disabled>将勾选词加入复盘</button></div>'+
    rows.map((r,i)=>{
-    const a=advice.get(r.word),m=market.get(r.word),[decision,basis,next]=a?[a.decision,a.evidence,a.next]:localAdvice(r.ad,end<daysBefore(today,6))
+    const a=advice.get(r.word),m=market.get(r.word),[decision,basis,next]=a?[a.decision,a.evidence,a.next]:localAdvice(r.ad,end<daysBefore(generatedDay,6))
     const tone=/暂缓|复核|止损/.test(decision)?'warn':/优先|保持/.test(decision)?'test':''
     return '<article><div class="bar"><label><input type="checkbox" class="reviewPick" value="'+i+'"> <b>'+esc(r.word)+'</b></label><span class="decision '+tone+'">'+esc(decision)+'</span></div>'+
      '<p>'+esc(basis)+'</p><div class="aiNext"><b>下一步</b>　'+esc(next)+'</div><div class="aiFacts"><div><b>本款广告</b>'+esc(analysisAdLine(r.ad))+'</div>'+
@@ -1845,8 +1878,8 @@ function analysisPage(){
    const chosen=picks.filter(el=>el.checked).map(el=>rows[+el.value])
    const notes=chosen.map(r=>{
     const a=advice.get(r.word)
-    const [decision,basis,next]=a?[a.decision,a.evidence,a.next]:localAdvice(r.ad,end<daysBefore(today,6))
-    return {word:r.word,asin,end,date:today,campaigns:selected,mode:a?'AI 分析':'本地规则',decision,basis,next,
+    const [decision,basis,next]=a?[a.decision,a.evidence,a.next]:localAdvice(r.ad,end<daysBefore(generatedDay,6))
+    return {word:r.word,asin,end,date:generatedDay,campaigns:selected,mode:a?'AI 分析':'本地规则',decision,basis,next,
      market:analysisMarketLine(market.get(r.word)),ads:analysisAdLine(r.ad)}
    })
    const keys=new Set(chosen.map(r=>normalizeTerm(r.word)))
@@ -1867,7 +1900,7 @@ function analysisPage(){
   if(!token){status.textContent='请填入自己的西柚 MCP Token。';$('xydcInput').focus();return}
   const password=accessKey||$('aiPassword').value
   if(!direct&&!password){status.textContent='请先输入 AI 分析密码。';$('aiPassword').focus();return}
-  const controls=[...form.elements].map(el=>[el,el.disabled])
+  const controls=[...form.elements,$('reopenAnalysis')].map(el=>[el,el.disabled])
   for(const [el] of controls)el.disabled=true
   results.replaceChildren()
   status.textContent='正在查询西柚市场数据，并结合本款广告生成分析…'
