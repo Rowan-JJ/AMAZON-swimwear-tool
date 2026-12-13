@@ -239,6 +239,9 @@ header .brandTitle{padding-left:16px;border-left:1px solid #ffffff42;line-height
 #chooseWords input{width:17px;height:17px}
 #limitsForm button{margin-top:12px}
 #dailyFile{padding:6px}
+#reviewRows input[type=checkbox]{width:16px;height:16px;vertical-align:middle;accent-color:#355fa8}
+.dailyTable td:first-child{white-space:nowrap}
+.dailyTable td:first-child .link{white-space:normal;vertical-align:middle}
 #uploadStatus{margin-top:12px}
 .dailyTable th:first-child,.dailyTable td:first-child{position:sticky;left:0;background:white;box-shadow:1px 0 var(--border)}
 .dailyTable th:first-child{z-index:3;background:var(--brand-soft)}
@@ -839,13 +842,17 @@ function exportAll(){
  })
  csv(['关键词',...budgetFields,...parts.map(a=>a[2])],rows,'我的选词-完整资料.csv')
 }
-function expandWord(el,i){
- if(!el.open||el.children.length>1)return
+function expandWord(button,i){
+ const el=$('wordData'+i)
+ el.hidden=!el.hidden
+ button.setAttribute('aria-expanded',String(!el.hidden))
+ button.textContent=el.hidden?'全部资料':'收起资料'
+ if(el.hidden||el.hasChildNodes())return
  el.insertAdjacentHTML('beforeend',wordHits(state.pool[i]).map((rows,j)=>rows.length?'<h3>'+esc(names[j])+'</h3>'+rows.map(row=>'<div class="infoGrid">'+sourceCols(j).map((name,c)=>c===ki[j]?'':'<div><small>'+esc(name)+'</small><br>'+showValue(row[c])+'</div>').join('')+'</div>').join(''):'').join('')||'未匹配当前词库')
 }
 function poolRows(){
  words=[];let max=Math.max(1,Math.ceil(state.pool.length/40));poolPage=Math.min(max-1,Math.max(0,poolPage))
- $('poolRows').innerHTML='<div class="bar"><b>'+state.pool.length+' 个关键词</b>'+btn('上一页','poolPage--;poolRows()')+(poolPage+1)+' / '+max+btn('下一页','poolPage++;poolRows()')+'</div>'+(state.pool.slice(poolPage*40,poolPage*40+40).map((k,n)=>{let i=n+poolPage*40,h=wordHits(k),r=h[0][0],a=h[14][0];return '<div class="bar wordline">'+pickBox(i,k)+keyword(k)+(r||a?coreTag(r?.[20]||a?.[16]):'')+(r?adTag(r)+poolBudget(r):'')+btn('加入复盘','addReview([state.pool['+i+']])')+btn('删除','dropRows('+i+')','danger')+'</div><details ontoggle="expandWord(this,'+i+')"><summary>全部资料 · '+h.filter(x=>x.length).length+' 张表</summary></details>'}).join('')||'打开关键词库，点击英文关键词，再加入选词。')
+ $('poolRows').innerHTML='<div class="bar"><b>'+state.pool.length+' 个关键词</b>'+btn('上一页','poolPage--;poolRows()')+(poolPage+1)+' / '+max+btn('下一页','poolPage++;poolRows()')+'</div>'+(state.pool.slice(poolPage*40,poolPage*40+40).map((k,n)=>{let i=n+poolPage*40,h=wordHits(k),r=h[0][0],a=h[14][0];return '<div class="bar wordline">'+pickBox(i,k)+keyword(k)+(r||a?coreTag(r?.[20]||a?.[16]):'')+(r?adTag(r)+poolBudget(r):'')+btn('加入复盘','addReview([state.pool['+i+']])')+'<button aria-controls="wordData'+i+'" aria-expanded="false" onclick="expandWord(this,'+i+')">全部资料</button>'+btn('删除','dropRows('+i+')','danger')+'</div><div id="wordData'+i+'" hidden></div>'}).join('')||'打开关键词库，点击英文关键词，再加入选词。')
  picks().forEach(el=>el.checked=poolChecked.has(+el.value));updatePicks()
 }
 function pool(){poolChecked.clear();poolPage=0;app.innerHTML='<div class="bar"><h1>我的选词</h1>'+btn('仅导出关键词',"csv(['关键词'],state.pool.map(k=>[k]),'我的选词-关键词.csv')")+btn('导出预算','exportBudgets()')+btn('导出全部资料','exportAll()','go')+'</div><p class="muted">“导出预算”每词一行，适合汇总费用。“导出全部资料”包含预算及跨表字段，多月进攻记录会重复显示同一笔预算。</p>'+bulkBar()+'<div class="panel" id="poolRows"></div>';poolRows();backup()}
@@ -920,12 +927,35 @@ function filterChoice(){
  const query=normalizeTerm($('findTracked').value)
  for(const label of $('chooseWords').children)label.hidden=!normalizeTerm(label.textContent).includes(query)
 }
+const reviewChecked=new Set()
+function syncReviewChecks(){
+ const boxes=[...$('reviewRows').querySelectorAll('.trackCheck')]
+ const all=$('trackPage')
+ for(const box of boxes)box.checked=reviewChecked.has(+box.value)
+ const count=boxes.filter(box=>box.checked).length
+ all.disabled=!boxes.length
+ all.checked=!!count&&count===boxes.length
+ all.indeterminate=count>0&&count<boxes.length
+ $('stopSelected').disabled=!reviewChecked.size
+ $('stopSelected').textContent='批量停止跟踪（'+reviewChecked.size+'）'
+}
+function selectReviewPage(checked){
+ for(const box of $('reviewRows').querySelectorAll('.trackCheck')){
+  if(checked)reviewChecked.add(+box.value)
+  else reviewChecked.delete(+box.value)
+ }
+ syncReviewChecks()
+}
 function untrack(index){
- if(!confirm('停止跟踪「'+state.tracked[index]+'」？已导入的历史记录会保留。'))return
- state.tracked.splice(index,1)
+ const ids=index===undefined?reviewChecked:new Set([index])
+ if(!ids.size)return
+ const label=ids.size===1?'「'+state.tracked[ids.values().next().value]+'」':'所选的 '+ids.size+' 个关键词'
+ if(!confirm('确认停止跟踪'+label+'？已导入的历史记录会保留。'))return
+ state.tracked=state.tracked.filter((_,i)=>!ids.has(i))
  save()
- reviewPage=0
- renderReview()
+ reviewChecked.clear()
+ dailyTable()
+ decorateCards($('reviewSummary'))
 }
 function dateString(value){
  if(typeof value==='number'||/^\d{5}(?:\.\d+)?$/.test(String(value))){
@@ -1140,8 +1170,9 @@ function dailyTable(){
  const max=Math.max(1,Math.ceil(results.length/40))
  reviewPage=Math.max(0,Math.min(max-1,reviewPage))
  $('reviewSummary').innerHTML=cards([['跟踪关键词',matches.length],['报告匹配',matched.length],['广告达标',passed],['需关注',matched.length-passed]])
- $('reviewRows').innerHTML='<div class="bar"><small>'+results.length+' 个词</small>'+btn('上一页','reviewPage--;dailyTable()')+(reviewPage+1)+' / '+max+btn('下一页','reviewPage++;dailyTable()')+'</div><div class="scroll"><table class="dailyTable"><thead><tr>'+dailyColumns.concat('管理').map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
- results.slice(reviewPage*40,reviewPage*40+40).map(({row,i})=>'<tr>'+row.map((v,j)=>'<td>'+(j===0?btn(v,'termHistory('+i+')','link'):j===1?'<span class="badge '+(v==='达标'?'b3':['待导入','未匹配','待重导'].includes(v)?'':'b1')+'">'+v+'</span>':fmt(v))+'</td>').join('')+'<td>'+btn('停止跟踪','untrack('+i+')')+'</td></tr>').join('')+'</tbody></table></div>'+(!results.length?'<p class="muted">暂无符合条件的词。可以从我的选词加入，或直接输入客户搜索词。</p>':'')
+ $('reviewRows').innerHTML='<div class="bar"><label><input id="trackPage" type="checkbox" onchange="selectReviewPage(this.checked)"> 全选本页</label><button id="stopSelected" class="danger" onclick="untrack()">批量停止跟踪</button><button onclick="reviewChecked.clear();syncReviewChecks()">取消选择</button><small>'+results.length+' 个词</small>'+btn('上一页','reviewPage--;dailyTable()')+(reviewPage+1)+' / '+max+btn('下一页','reviewPage++;dailyTable()')+'</div><div class="scroll"><table class="dailyTable"><thead><tr>'+dailyColumns.concat('管理').map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+
+ results.slice(reviewPage*40,reviewPage*40+40).map(({row,i})=>'<tr>'+row.map((v,j)=>'<td>'+(j===0?'<input type="checkbox" class="trackCheck" aria-label="选择 '+esc(v)+'" value="'+i+'" onchange="if(this.checked)reviewChecked.add(+this.value);else reviewChecked.delete(+this.value);syncReviewChecks()"> '+btn(v,'termHistory('+i+')','link'):j===1?'<span class="badge '+(v==='达标'?'b3':['待导入','未匹配','待重导'].includes(v)?'':'b1')+'">'+v+'</span>':fmt(v))+'</td>').join('')+'<td>'+btn('停止跟踪','untrack('+i+')')+'</td></tr>').join('')+'</tbody></table></div>'+(!results.length?'<p class="muted">暂无符合条件的词。可以从我的选词加入，或直接输入客户搜索词。</p>':'')
+ syncReviewChecks()
 }
 function termHistory(i){
  const word=state.tracked[i]
@@ -1153,6 +1184,7 @@ function termHistory(i){
  modal(word,analysisMemoryHtml(word)+'<h3>逐日表现</h3><div class="scroll"><table><thead><tr>'+['日期',...dailyColumns.slice(1)].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>')
 }
 function renderReview(){
+ reviewChecked.clear()
  const dates=Object.keys(state.reports).sort().reverse()
  if(!dates.includes(reviewDate))reviewDate=dates[0]||''
  const report=state.reports[reviewDate]
@@ -1173,7 +1205,7 @@ function renderReview(){
  <div class="bar"><h2>每日表现</h2><select id="reportDay" onchange="reviewDate=this.value;reviewPage=0;renderReview()">${dates.length?dates.map(d=>'<option '+(d===reviewDate?'selected':'')+'>'+d+'</option>').join(''):'<option>待导入</option>'}</select></div>
  <p class="muted">${report?esc([report.source,report.scope,report.currency,report.skipped?'文件含 '+Number(report.skipped)+' 行跨日汇总，已跳过':''].filter(Boolean).join(' · '))+'<br>':''}按当前建议阈值判定，ACOS ≤ ${state.limits.acos}%，CTR > ${state.limits.ctr}%，至少 ${state.limits.clicks} 次点击、${state.limits.orders} 单。无单花费达到 ${state.limits.stop} 时优先提示止损。归因未完成时可更新报告。上首页日单目标供参考。</p>
  <div id="reviewSummary"></div>
- <div class="bar"><input id="reviewQuery" placeholder="查找跟踪词" oninput="reviewPage=0;dailyTable()"><select id="reviewState" onchange="reviewPage=0;dailyTable()"><option value="">全部状态</option>${['达标','数据不全','ACOS 超标','CTR 偏低','无单止损','样本不足','订单不足','暂无订单','核对销售额','未匹配','待重导','待导入'].map(s=>'<option>'+s+'</option>').join('')}</select></div>
+ <div class="bar"><input id="reviewQuery" placeholder="查找跟踪词" oninput="reviewChecked.clear();reviewPage=0;dailyTable()"><select id="reviewState" onchange="reviewChecked.clear();reviewPage=0;dailyTable()"><option value="">全部状态</option>${['达标','数据不全','ACOS 超标','CTR 偏低','无单止损','样本不足','订单不足','暂无订单','核对销售额','未匹配','待重导','待导入'].map(s=>'<option>'+s+'</option>').join('')}</select></div>
  <div id="reviewRows"></div>`
  $('termForm').onsubmit=e=>{e.preventDefault();addReview([$('newTerm').value.trim()])}
  $('limitsForm').onsubmit=e=>{
@@ -1587,10 +1619,11 @@ detail=function(i){
 .aiFacts{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:12px}
 .aiFacts div{line-height:1.8;font-size:13px;color:#486074}
 .aiFacts b{display:block;color:#142c46}
-.aiTrend{display:flex;align-items:end;gap:8px;height:70px}
-.aiTrend span{flex:1;text-align:center;line-height:1.3;font-size:11px}
-.aiTrend i{display:block;margin:2px auto;background:#809ee0;width:80%;border-radius:4px 4px 0 0}
-.aiTrend span:last-child i{background:#385faa}
+.aiTrend{display:block;width:100%;max-width:420px;margin:8px auto 0;overflow:visible}
+.aiTrend text{font-size:11px;fill:#52677e}
+.aiTrend .weekPoint{cursor:help;outline:none}
+.aiTrend .weekPoint:hover .marker,.aiTrend .weekPoint:focus .marker{fill:#ff4165;stroke:#ffd9e1;stroke-width:4}
+.productLink{color:#2d579b;text-decoration:underline;text-underline-offset:3px;line-height:1.7}
 #analysisResults .bar{justify-content:space-between;gap:8px}
 #analysisResults p{line-height:1.7}
 @media(max-width:820px){.aiLayout,.aiFacts{grid-template-columns:minmax(0,1fr)}.aiIntro{padding:18px}.aiLayout .panel{padding:14px}}
@@ -1675,10 +1708,31 @@ async function marketData(token, asin, words) {
 
 
 function volumeChart(weeks){
- const valid=(weeks||[]).filter(w=>Number.isFinite(w[1]))
- if(valid.length<2)return ''
- const peak=Math.max(1,...valid.map(w=>w[1]))
- return '<div class="aiTrend">'+valid.map(([d,v])=>'<span>'+fmt(v)+'<i style="height:'+Math.max(2,Math.round(36*v/peak))+'px"></i>'+esc(d.slice(5))+'</span>').join('')+'</div>'
+ const valid=(weeks||[]).filter(([d,v])=>Number.isFinite(v)&&Number.isFinite(Date.parse(d)))
+ if(!valid.length)return ''
+ const values=valid.map(w=>w[1]),low=Math.min(...values),high=Math.max(...values)
+ const first=Date.parse(valid[0][0]),span=Date.parse(valid.at(-1)[0])-first
+ let path=''
+ const points=valid.map(([day,value],i)=>{
+  const x=span?36+240*(Date.parse(day)-first)/span:156
+  const y=high===low?50:78-54*(value-low)/(high-low)
+  const connected=i>0&&valid[i-1][0]===daysBefore(day,7)
+  path+=(connected?'L':'M')+x+' '+y+' '
+  const hint=daysBefore(day,6)+' 至 '+day+' · 周搜索量 '+fmt(value)
+  return `<g class="weekPoint" tabindex="0" onpointermove="if(rankHint.hidden)showRank(this.querySelector('.marker'))" aria-label="${esc(hint)}" onpointerenter="showRank(this.querySelector('.marker'))" onpointerleave="hideRank()" onfocus="showRank(this.querySelector('.marker'))" onblur="hideRank()" onclick="showRank(this.querySelector('.marker'))">
+   <text x="${x}" y="${y-11}">${fmt(value)}</text><text x="${x}" y="102">${esc(day.slice(5))}</text>
+   <circle class="marker" cx="${x}" cy="${y}" r="4.8" fill="#365fac" stroke="white" stroke-width="2" aria-label="${esc(hint)}"/>
+   <circle cx="${x}" cy="${y}" r="10" fill="transparent"/></g>`
+ }).join('')
+ return `<svg class="aiTrend" viewBox="0 0 312 110" text-anchor="middle" aria-label="周搜索量趋势，横轴为周末日期">
+ <path d="M12 24H300 M12 51H300 M12 78H300" stroke="#dae4ee" stroke-dasharray="3 4"/>
+ <path d="${path}" fill="none" stroke="#365fac" stroke-width="2.5" stroke-linejoin="round"/>${points}</svg>`
+}
+function productLink([id,title]){
+ const asin=String(id||'').trim().toUpperCase()
+ const label=esc([asin,title].filter(Boolean).join(' · ')||'暂无商品信息')
+ if(!/^[A-Z0-9]{10}$/.test(asin))return '<p>'+label+'</p>'
+ return '<p><a class="productLink" href="https://www.amazon.com/dp/'+asin+'" target="_blank" rel="noopener noreferrer">'+label+' ↗</a></p>'
 }
 function localDay(){
  const now=new Date()
@@ -1898,9 +1952,9 @@ function analysisPage(){
     return '<article><div class="bar"><label><input type="checkbox" class="reviewPick" value="'+i+'"> <b>'+esc(r.word)+'</b></label><span class="decision '+tone+'">'+esc(decision)+'</span></div>'+
      '<p>'+esc(basis)+'</p><div class="aiNext"><b>下一步</b>　'+esc(next)+'</div><div class="aiFacts"><div><b>本款广告</b>'+esc(analysisAdLine(r.ad))+'</div>'+
      '<div><b>西柚市场</b>'+esc(analysisMarketLine(m).split(' · 周搜索量 ').slice(0,2).join(' · 周搜索量 '))+volumeChart(m?.weeks)+'</div></div>'+
-     (m?.leaders?.length?'<details><summary>查看获流商品</summary>'+m.leaders.map(([id,title])=>'<p>'+esc(id)+' · '+esc(title??'无标题')+'</p>').join('')+'</details>':'')+'</article>'
+     (m?.leaders?.length?'<details><summary>查看获流商品</summary>'+m.leaders.map(productLink).join('')+'</details>':'')+'</article>'
    }).join('')
-  results.scrollIntoView({behavior:'smooth',block:'start'})
+  results.scrollIntoView({behavior:'instant',block:'start'})
   const picks=[...results.querySelectorAll('.reviewPick')],all=$('analysisAll'),join=$('reviewChosen')
   const update=()=>{const n=picks.filter(el=>el.checked).length;all.checked=n===picks.length;all.indeterminate=n>0&&n<picks.length;join.disabled=!n;join.textContent='将勾选词加入复盘（'+n+'）'}
   all.onchange=()=>{for(const el of picks)el.checked=all.checked;update()}
