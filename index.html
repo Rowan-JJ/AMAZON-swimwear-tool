@@ -1183,6 +1183,29 @@ function termHistory(i){
  })
  modal(word,analysisMemoryHtml(word)+'<h3>逐日表现</h3><div class="scroll"><table><thead><tr>'+['日期',...dailyColumns.slice(1)].map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>')
 }
+function deleteDayReport(){
+ const day=reviewDate
+ const report=state.reports[day]
+ if(!report)return
+ if(uploading){
+  alert('报告正在导入，请等导入完成后再删除。')
+  return
+ }
+ const description=[day,report.source,report.scope].filter(Boolean).join('\n')
+ if(!confirm('确认删除以下日期的搜索词报告？\n'+description+'\n\n将删除该日所有关键词的表现和广告活动明细，保留跟踪词与已保存的分析快照。可重新导入原文件恢复。'))return
+ const reports={...state.reports}
+ delete reports[day]
+ try{
+  localStorage.setItem(key,JSON.stringify({...state,reports}))
+ }catch{
+  alert('删除失败，请检查浏览器的本地存储权限后重试。')
+  return
+ }
+ state.reports=reports
+ reviewPage=0
+ renderReview()
+ $('uploadStatus').textContent='已删除 '+day+' 的搜索词报告。'+(reviewDate?'当前显示 '+reviewDate+' 的报告。':'可重新导入搜索词报告。')
+}
 function renderReview(){
  reviewChecked.clear()
  const dates=Object.keys(state.reports).sort().reverse()
@@ -1202,7 +1225,7 @@ function renderReview(){
  <p class="muted" id="uploadStatus" role="status">按客户搜索词或用户搜索词匹配。无日期列时优先使用指定日期，再识别文件名单日范围，缺年份默认今年。相同日期重导会替换整日数据。</p>
  <details><summary>达标条件 · 可调整</summary><form id="limitsForm"><div class="grid">${rules.map(([k,name])=>'<label>'+name+'<input type="number" min="'+(k==='ctr'?0:0.000001)+'" step="'+(['clicks','orders'].includes(k)?1:'any')+'" required name="'+k+'" value="'+state.limits[k]+'"></label>').join('')}</div><button class="go">保存条件</button></form></details>
  </div>
- <div class="bar"><h2>每日表现</h2><select id="reportDay" onchange="reviewDate=this.value;reviewPage=0;renderReview()">${dates.length?dates.map(d=>'<option '+(d===reviewDate?'selected':'')+'>'+d+'</option>').join(''):'<option>待导入</option>'}</select></div>
+ <div class="bar"><h2>每日表现</h2><select id="reportDay" onchange="reviewDate=this.value;reviewPage=0;renderReview()">${dates.length?dates.map(d=>'<option '+(d===reviewDate?'selected':'')+'>'+d+'</option>').join(''):'<option>待导入</option>'}</select><button class="danger" id="removeReport" onclick="deleteDayReport()" ${report?'':'disabled'}>删除当日报告</button></div>
  <p class="muted">${report?esc([report.source,report.scope,report.currency,report.skipped?'文件含 '+Number(report.skipped)+' 行跨日汇总，已跳过':''].filter(Boolean).join(' · '))+'<br>':''}按当前建议阈值判定，ACOS ≤ ${state.limits.acos}%，CTR > ${state.limits.ctr}%，至少 ${state.limits.clicks} 次点击、${state.limits.orders} 单。无单花费达到 ${state.limits.stop} 时优先提示止损。归因未完成时可更新报告。上首页日单目标供参考。</p>
  <div id="reviewSummary"></div>
  <div class="bar"><input id="reviewQuery" placeholder="查找跟踪词" oninput="reviewChecked.clear();reviewPage=0;dailyTable()"><select id="reviewState" onchange="reviewChecked.clear();reviewPage=0;dailyTable()"><option value="">全部状态</option>${['达标','数据不全','ACOS 超标','CTR 偏低','无单止损','样本不足','订单不足','暂无订单','核对销售额','未匹配','待重导','待导入'].map(s=>'<option>'+s+'</option>').join('')}</select></div>
